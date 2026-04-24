@@ -208,6 +208,20 @@ services:
       - ./elk/kibana/mobile-money-dashboard.ndjson:/usr/share/kibana/import/mobile-money-dashboard.ndjson:ro
 
   # ---------------------------------------------------------------------------
+  # Jaeger - Distributed Tracing UI
+  # ---------------------------------------------------------------------------
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: mobilemoney_jaeger
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+
+  # ---------------------------------------------------------------------------
   # Application (live reload via ts-node-dev)
   # ---------------------------------------------------------------------------
   app:
@@ -227,6 +241,8 @@ services:
         condition: service_healthy
       logstash:
         condition: service_started
+      jaeger:
+        condition: service_started
     env_file:
       - .env
     environment:
@@ -240,6 +256,8 @@ services:
       DD_ENV: development
       DD_SERVICE: mobile-money
       DD_VERSION: 1.0.0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: mobile-money
     ports:
       - "${PORT:-3000}:3000"
     volumes:

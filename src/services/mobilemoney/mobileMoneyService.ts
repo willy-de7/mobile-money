@@ -7,6 +7,8 @@ import {
 import { executeWithCircuitBreaker } from "../../utils/circuitBreaker";
 import { pool } from "../../config/database";
 import { MonitoringService } from "../monitoringService";
+import { tracer, SpanStatusCode } from "../../tracer";
+import { SpanKind } from "@opentelemetry/api";
 
 export type ProviderTransactionStatus =
   | "completed"
@@ -182,6 +184,34 @@ export class MobileMoneyService {
   }
 
   private async executeProviderOperation(
+    op: "requestPayment" | "sendPayout",
+    providerKey: string,
+    phoneNumber: string,
+    amount: string,
+    allowFailover: boolean,
+  ): Promise<ProviderExecutionResult> {
+    const span = tracer.startSpan(`mobilemoney.${op}`, {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        "mobilemoney.provider": providerKey,
+        "mobilemoney.operation": op,
+        "mobilemoney.amount": amount,
+      },
+    });
+
+    try {
+      const result = await this._executeProviderOperation(op, providerKey, phoneNumber, amount, allowFailover);
+      span.setStatus({ code: SpanStatusCode.OK });
+      return result;
+    } catch (error) {
+      span.setStatus({ code: SpanStatusCode.ERROR, message: String(error) });
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  private async _executeProviderOperation(
     op: "requestPayment" | "sendPayout",
     providerKey: string,
     phoneNumber: string,
